@@ -1,0 +1,122 @@
+// ============================================================
+// APEX.TRADE v3 — Webhook Backend
+// Deploy on Railway / Render / Fly.io (free tier)
+// npm install express cors
+// node server.js
+// ============================================================
+
+const express = require("express");
+const cors    = require("cors");
+const app     = express();
+
+app.use(cors());
+app.use(express.json());
+app.use(express.text({ type: "*/*" }));   // PineConnector sends plain text too
+
+// ── In-memory store (replace with SQLite/Postgres for persistence) ──
+const signals = new Map();   // key = symbol+direction, value = signal object
+const MAX_AGE_MS = 4 * 60 * 60 * 1000;  // drop signals older than 4 hours
+
+// ── Helpers ──────────────────────────────────────────────────
+function clean() {
+  const now = Date.now();
+  for (const [k, v] of signals) {
+    if (now - v.ts > MAX_AGE_MS) signals.delete(k);
+  }
+}
+
+function guessMarket(sym) {
+  const s = sym.toUpperCase();
+  if (/USDT$|BTC$|ETH$|SOL$|BNB$|XRP$|ADA$|DOGE$/.test(s)) return "crypto";
+  if (/US30|NAS100|SPX|DAX|FTSE|NKY|AUS200/.test(s))        return "indices";
+  if (/XAU|XAG|OIL|CRUDE|WTI/.test(s))                       return "commodity";
+  return "forex";
+}
+
+// ── Routes ───────────────────────────────────────────────────
+
+// Health
+app.get("/", (_, res) => res.json({ status: "ok", signals: signals.size }));
+
+// Receive alert from TradingView (Pine alert message format below)
+// Alert message template (set in TradingView alert dialog):
+//   {"sym":"{{ticker}}","dir":"{{plot_0}}","entry":"{{plot_1}}","sl":"{{plot_2}}","tp1":"{{plot_3}}","tp2":"{{plot_4}}","tp3":"{{plot_5}}","score":"{{plot_6}}","rr":"{{plot_7}}","tf":"{{interval}}","bias":"{{plot_8}}","structure":"{{plot_9}}"}
+// For plot_0: 1=buy, -1=sell  |  plot_8: 1=bullish, -1=bearish
+
+app.post("/webhook", (req, res) => {
+  try {
+    let body = req.body;
+    if (typeof body === "string") body = JSON.parse(body);
+
+    const sym       = (body.sym  || body.symbol || "").replace(/["']/g, "").toUpperCase();
+    const dirRaw    = body.dir ?? body.direction ?? 0;
+    const dir       = (String(dirRaw) === "1" || String(dirRaw).toLowerCase() === "buy") ? "buy" : "sell";
+    const entry     = parseFloat(body.entry)   || 0;
+    const sl        = parseFloat(body.sl)      || 0;
+    const tp1       = parseFloat(body.tp1)     || 0;
+    const tp2       = parseFloat(body.tp2)     || 0;
+    const tp3       = parseFloat(body.tp3)     || 0;
+    const score     = parseInt(body.score)     || 75;
+    const rr        = parseFloat(body.rr)      || 2.0;
+    const tf        = body.tf  || "H1";
+    const biasRaw   = body.bias ?? 0;
+    const bias      = (String(biasRaw) === "1") ? "bullish" : "bearish";
+    const structure = body.structure || "";
+    const market    = guessMarket(sym);
+
+    if (!sym || !entry) return res.status(400).json({ error: "missing sym or entry" });
+
+    const key = `${sym}_${dir}`;
+    signals.set(key, { symbol: sym, market, dir, entry, sl, tp1, tp2, tp3, score, rr, tf, bias, structure, ts: Date.now() });
+
+    console.log(`[+] ${dir.toUpperCase()} ${sym} @ ${entry}  score=${score}`);
+    res.json({ ok: true, key });
+  } catch (e) {
+    console.error(e);
+    res.status(400).json({ error: e.message });
+  }
+});
+
+// Serve all active signals to the dashboard
+app.get("/signals", (_, res) => {
+  clean();
+  const list = [...signals.values()].sort((a, b) => b.score - a.score);
+  res.json(list);
+});
+
+// Manual inject (for testing)
+app.post("/inject", (req, res) => {
+  const samples = [
+    { sym:"EURUSD",  dir:"1", entry:"1.08542", sl:"1.08320", tp1:"1.08985", tp2:"1.09208", tp3:"1.09431", score:"88", rr:"2.0", tf:"H1",  bias:"1", structure:"BOS+FVG" },
+    { sym:"GBPUSD",  dir:"-1",entry:"1.27140", sl:"1.27380", tp1:"1.26660", tp2:"1.26420", tp3:"1.26180", score:"82", rr:"2.0", tf:"M15", bias:"-1",structure:"CHoCH" },
+    { sym:"BTCUSDT", dir:"1", entry:"67842",   sl:"66200",   tp1:"72082",   tp2:"73724",   tp3:"75366",   score:"91", rr:"2.6", tf:"H4",  bias:"1", structure:"BOS+OB" },
+    { sym:"XAUUSD",  dir:"1", entry:"2318.40", sl:"2304.80", tp1:"2345.20", tp2:"2358.80", tp3:"2372.40", score:"79", rr:"2.0", tf:"H1",  bias:"1", structure:"FVG" },
+    { sym:"ETHUSDT", dir:"-1",entry:"3412",    sl:"3488",    tp1:"3260",    tp2:"3184",    tp3:"3108",    score:"85", rr:"2.0", tf:"H1",  bias:"-1",structure:"CHoCH+FVG" },
+    { sym:"USDJPY",  dir:"-1",entry:"157.842", sl:"158.320", tp1:"156.886", tp2:"156.408", tp3:"155.930", score:"80", rr:"2.0", tf:"H1",  bias:"-1",structure:"BOS+OB" },
+    { sym:"GBPJPY",  dir:"1", entry:"200.240", sl:"199.440", tp1:"201.840", tp2:"202.640", tp3:"203.440", score:"84", rr:"2.0", tf:"H1",  bias:"1", structure:"CHoCH+BOS" },
+    { sym:"NAS100",  dir:"-1",entry:"17842",   sl:"18120",   tp1:"17286",   tp2:"17008",   tp3:"16730",   score:"77", rr:"2.0", tf:"H4",  bias:"-1",structure:"BOS" },
+  ];
+  for (const s of samples) {
+    const fake = { ...req.body, ...s };
+    const sym  = fake.sym.toUpperCase();
+    const dir  = fake.dir === "1" ? "buy" : "sell";
+    signals.set(`${sym}_${dir}`, {
+      symbol: sym, market: guessMarket(sym), dir,
+      entry: parseFloat(fake.entry), sl: parseFloat(fake.sl),
+      tp1: parseFloat(fake.tp1), tp2: parseFloat(fake.tp2), tp3: parseFloat(fake.tp3),
+      score: parseInt(fake.score), rr: parseFloat(fake.rr),
+      tf: fake.tf, bias: fake.bias === "1" ? "bullish" : "bearish",
+      structure: fake.structure, ts: Date.now()
+    });
+  }
+  res.json({ ok: true, injected: samples.length });
+});
+
+// Delete a signal (user dismissed it)
+app.delete("/signals/:key", (req, res) => {
+  signals.delete(req.params.key);
+  res.json({ ok: true });
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`APEX Scanner backend running on :${PORT}`));
