@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>APEX.TRADE — Signal Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:        #060d18;
+  --bg2:       #0a1525;
+  --bg3:       #0f1e33;
+  --bg4:       #152540;
+  --border:    rgba(255,255,255,0.06);
+  --border2:   rgba(255,255,255,0.12);
+  --text:      #e8edf5;
+  --muted:     #5a7090;
+  --muted2:    #3a5070;
+  --green:     #00d4aa;
+  --green2:    #00a882;
+  --green-bg:  rgba(0,212,170,0.08);
+  --red:       #ef4444;
+  --red2:      #c53030;
+  --red-bg:    rgba(239,68,68,0.08);
+  --amber:     #f59e0b;
+  --mono:      'Space Mono', monospace;
+  --sans:      'DM Sans', sans-serif;
+  --accent:    #1a6ef7;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); color: var(--text); font-family: var(--sans); height: 100%; }
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--bg2); }
+::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 2px; }
+
+/* ── TOPBAR ── */
+.topbar {
+  position: sticky; top: 0; z-index: 100;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 28px; height: 56px;
+}
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo-hex {
+  width: 28px; height: 28px;
+  background: var(--accent);
+  clip-path: polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 700; color: #fff;
+  font-family: var(--mono);
+}
+.logo-text { font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: 0.1em; color: var(--text); }
+.logo-ver  { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-left: 4px; }
+
+.topbar-right { display: flex; align-items: center; gap: 16px; }
+.live-indicator { display: flex; align-items: center; gap: 6px; font-size: 11px; font-family: var(--mono); color: var(--muted); }
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,212,170,0.4)} 50%{opacity:0.7;box-shadow:0 0 0 4px rgba(0,212,170,0)} }
+
+.server-url {
+  font-family: var(--mono); font-size: 10px; color: var(--muted2);
+  background: var(--bg3); border: 1px solid var(--border); border-radius: 4px;
+  padding: 4px 10px; cursor: pointer; transition: border-color 0.2s;
+}
+.server-url:hover { border-color: var(--border2); color: var(--muted); }
+
+/* ── MAIN LAYOUT ── */
+.main { max-width: 1400px; margin: 0 auto; padding: 24px 28px; }
+
+/* ── STAT STRIP ── */
+.stat-strip { display: flex; gap: 2px; margin-bottom: 24px; }
+.stat-card {
+  flex: 1; background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 6px; padding: 14px 18px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.stat-label { font-size: 10px; font-family: var(--mono); color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+.stat-value { font-size: 22px; font-weight: 600; color: var(--text); font-family: var(--mono); }
+.stat-value.green { color: var(--green); }
+.stat-value.red   { color: var(--red); }
+.stat-value.amber { color: var(--amber); }
+
+/* ── CONTROLS ── */
+.controls { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+.filter-group { display: flex; gap: 2px; background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; padding: 3px; }
+.f-btn {
+  font-size: 11px; font-family: var(--mono); padding: 5px 12px;
+  border-radius: 4px; border: none; background: transparent;
+  color: var(--muted); cursor: pointer; transition: all 0.15s; letter-spacing: 0.05em;
+}
+.f-btn.active { background: var(--bg4); color: var(--text); }
+.f-btn:hover:not(.active) { color: var(--text); }
+
+.search-wrap { position: relative; flex: 1; max-width: 240px; }
+.search-wrap svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); opacity: 0.35; pointer-events: none; }
+.search-input {
+  width: 100%; font-size: 12px; font-family: var(--mono);
+  background: var(--bg2); border: 1px solid var(--border); border-radius: 6px;
+  color: var(--text); padding: 7px 10px 7px 32px; outline: none;
+  transition: border-color 0.2s;
+}
+.search-input::placeholder { color: var(--muted2); }
+.search-input:focus { border-color: var(--border2); }
+
+.sort-select {
+  font-size: 11px; font-family: var(--mono); background: var(--bg2);
+  border: 1px solid var(--border); border-radius: 6px; color: var(--muted);
+  padding: 7px 10px; outline: none; cursor: pointer;
+}
+.sort-select:focus { border-color: var(--border2); }
+
+.refresh-btn {
+  font-size: 11px; font-family: var(--mono); padding: 7px 14px;
+  background: var(--bg2); border: 1px solid var(--border); border-radius: 6px;
+  color: var(--muted); cursor: pointer; transition: all 0.2s; letter-spacing: 0.05em;
+  display: flex; align-items: center; gap: 6px;
+}
+.refresh-btn:hover { border-color: var(--border2); color: var(--text); }
+.refresh-btn.spinning svg { animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.spacer { flex: 1; }
+.count-label { font-size: 11px; font-family: var(--mono); color: var(--muted); }
+
+/* ── GRID ── */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+
+/* ── SIGNAL CARD ── */
+.card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px;
+  cursor: pointer; transition: border-color 0.2s, transform 0.15s, background 0.15s;
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.card::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+}
+.card.buy::before  { background: var(--green); }
+.card.sell::before { background: var(--red); }
+.card:hover { border-color: var(--border2); transform: translateY(-2px); background: var(--bg3); }
+
+.card-header { display: flex; align-items: flex-start; justify-content: space-between; }
+.symbol-block .symbol { font-size: 16px; font-weight: 700; font-family: var(--mono); color: var(--text); letter-spacing: 0.03em; }
+.symbol-block .meta { font-size: 10px; color: var(--muted); font-family: var(--mono); margin-top: 3px; letter-spacing: 0.05em; }
+.dir-badge {
+  font-size: 10px; font-family: var(--mono); font-weight: 700; padding: 4px 9px;
+  border-radius: 4px; letter-spacing: 0.08em;
+}
+.dir-badge.buy  { background: var(--green-bg); color: var(--green); border: 1px solid rgba(0,212,170,0.2); }
+.dir-badge.sell { background: var(--red-bg);   color: var(--red);   border: 1px solid rgba(239,68,68,0.2); }
+
+/* Score bar */
+.score-section {}
+.score-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+.score-key { font-size: 10px; font-family: var(--mono); color: var(--muted); letter-spacing: 0.06em; }
+.score-num { font-size: 12px; font-family: var(--mono); font-weight: 700; }
+.score-num.high   { color: var(--green); }
+.score-num.medium { color: var(--amber); }
+.score-num.low    { color: var(--red); }
+.score-track { height: 3px; background: var(--bg4); border-radius: 2px; overflow: hidden; }
+.score-fill { height: 100%; border-radius: 2px; transition: width 0.5s cubic-bezier(0.34,1.56,0.64,1); }
+.score-fill.high   { background: var(--green); }
+.score-fill.medium { background: var(--amber); }
+.score-fill.low    { background: var(--red); }
+
+/* Levels grid */
+.levels { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; }
+.lv { display: flex; justify-content: space-between; align-items: center; }
+.lv-key { font-size: 10px; font-family: var(--mono); color: var(--muted); }
+.lv-val { font-size: 10px; font-family: var(--mono); font-weight: 700; }
+.lv-val.entry { color: var(--text); }
+.lv-val.sl    { color: var(--red); }
+.lv-val.tp    { color: var(--green); }
+
+.card-footer { display: flex; align-items: center; justify-content: space-between; }
+.rr-pill {
+  font-size: 10px; font-family: var(--mono); padding: 3px 8px;
+  background: var(--bg4); border-radius: 4px; color: var(--muted);
+}
+.open-chart {
+  font-size: 10px; font-family: var(--mono); padding: 5px 10px;
+  background: transparent; border: 1px solid var(--border2);
+  border-radius: 4px; color: var(--muted); cursor: pointer;
+  transition: all 0.15s; letter-spacing: 0.05em;
+  display: flex; align-items: center; gap: 5px;
+}
+.open-chart:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+.dismiss-btn {
+  position: absolute; top: 10px; right: 10px; width: 18px; height: 18px;
+  border: none; background: transparent; color: var(--muted2);
+  cursor: pointer; font-size: 14px; display: none;
+  align-items: center; justify-content: center; border-radius: 3px;
+  transition: color 0.15s, background 0.15s;
+}
+.card:hover .dismiss-btn { display: flex; }
+.dismiss-btn:hover { color: var(--red); background: var(--red-bg); }
+
+/* Empty state */
+.empty-state {
+  grid-column: 1 / -1; text-align: center; padding: 60px 20px;
+  color: var(--muted); font-family: var(--mono); font-size: 12px;
+}
+.empty-state .icon { font-size: 32px; margin-bottom: 12px; opacity: 0.4; }
+.empty-state p { line-height: 1.8; }
+
+/* Setup modal */
+.modal-overlay {
+  display: none; position: fixed; inset: 0; z-index: 200;
+  background: rgba(0,0,0,0.7); align-items: center; justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: var(--bg2); border: 1px solid var(--border2);
+  border-radius: 10px; padding: 28px; max-width: 560px; width: 90%;
+  font-family: var(--mono); font-size: 12px; color: var(--muted);
+  position: relative; max-height: 85vh; overflow-y: auto;
+}
+.modal h2 { font-size: 14px; color: var(--text); margin-bottom: 18px; letter-spacing: 0.06em; }
+.modal h3 { font-size: 11px; color: var(--amber); margin: 18px 0 8px; letter-spacing: 0.08em; text-transform: uppercase; }
+.modal code {
+  display: block; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 5px; padding: 12px; font-size: 11px; color: var(--green);
+  line-height: 1.7; white-space: pre-wrap; word-break: break-all;
+}
+.modal p { line-height: 1.8; margin-bottom: 8px; }
+.modal-close {
+  position: absolute; top: 14px; right: 14px;
+  background: transparent; border: 1px solid var(--border);
+  color: var(--muted); cursor: pointer; border-radius: 4px;
+  padding: 4px 8px; font-size: 12px; font-family: var(--mono);
+  transition: all 0.15s;
+}
+.modal-close:hover { border-color: var(--red); color: var(--red); }
+.setup-btn {
+  font-size: 11px; font-family: var(--mono); padding: 7px 14px;
+  background: var(--bg2); border: 1px solid var(--border); border-radius: 6px;
+  color: var(--muted); cursor: pointer; transition: all 0.2s;
+}
+.setup-btn:hover { border-color: var(--accent); color: var(--text); }
+
+.toast {
+  position: fixed; bottom: 24px; right: 24px; z-index: 300;
+  background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 6px; padding: 10px 16px;
+  font-size: 11px; font-family: var(--mono); color: var(--text);
+  opacity: 0; transform: translateY(10px);
+  transition: all 0.25s; pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">
+    <div class="logo-hex">A</div>
+    <span class="logo-text">APEX.TRADE</span>
+    <span class="logo-ver">v3</span>
+  </div>
+  <div class="topbar-right">
+    <div class="live-indicator">
+      <div class="live-dot"></div>
+      <span id="last-scan">scanning...</span>
+    </div>
+    <div class="server-url" id="server-url-label" onclick="showSetup()">
+      <span id="server-display">localhost:3000</span>
+    </div>
+    <button class="setup-btn" onclick="showSetup()">Setup Guide</button>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- STATS -->
+  <div class="stat-strip" id="stat-strip">
+    <div class="stat-card"><div class="stat-label">Total Setups</div><div class="stat-value" id="s-total">—</div></div>
+    <div class="stat-card"><div class="stat-label">Buy Signals</div><div class="stat-value green" id="s-buy">—</div></div>
+    <div class="stat-card"><div class="stat-label">Sell Signals</div><div class="stat-value red" id="s-sell">—</div></div>
+    <div class="stat-card"><div class="stat-label">Avg Score</div><div class="stat-value amber" id="s-avg">—</div></div>
+    <div class="stat-card"><div class="stat-label">Top Score</div><div class="stat-value" id="s-top">—</div></div>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="controls">
+    <div class="filter-group">
+      <button class="f-btn active" data-f="all">ALL</button>
+      <button class="f-btn" data-f="buy">BUY</button>
+      <button class="f-btn" data-f="sell">SELL</button>
+    </div>
+    <div class="filter-group">
+      <button class="f-btn active-market" data-m="all">ALL MKT</button>
+      <button class="f-btn" data-m="forex">FX</button>
+      <button class="f-btn" data-m="crypto">CRYPTO</button>
+      <button class="f-btn" data-m="indices">IDX</button>
+      <button class="f-btn" data-m="commodity">CMDTY</button>
+    </div>
+    <div class="search-wrap">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input class="search-input" id="search" type="text" placeholder="search symbol...">
+    </div>
+    <select class="sort-select" id="sort">
+      <option value="score">SORT: SCORE</option>
+      <option value="time">SORT: NEWEST</option>
+      <option value="rr">SORT: RR</option>
+    </select>
+    <div class="spacer"></div>
+    <span class="count-label" id="count-label">— setups</span>
+    <button class="refresh-btn" id="refresh-btn" onclick="fetchSignals()">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      REFRESH
+    </button>
+  </div>
+
+  <!-- GRID -->
+  <div class="grid" id="grid"></div>
+</div>
+
+<!-- SETUP MODAL -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeSetup()">✕ CLOSE</button>
+    <h2>⬡ APEX SCANNER — SETUP GUIDE</h2>
+
+    <h3>1 · Deploy the backend</h3>
+    <p>Upload the <code>backend/</code> folder to Railway, Render, or Fly.io (all free tier). Run:</p>
+    <code>npm install
+npm start</code>
+    <p>Your webhook URL will be: <strong id="modal-webhook-url">https://your-app.railway.app/webhook</strong></p>
+
+    <h3>2 · Set your server URL in this dashboard</h3>
+    <p>Click the URL in the top bar and enter your deployed server address.</p>
+
+    <h3>3 · Add to Pine Script (already included in v3-updated)</h3>
+    <p>The updated Pine script adds these output plots at the bottom:</p>
+    <code>plot(gate_long  ? 1 : gate_short ? -1 : 0, "APEX_DIR")
+plot(gate_long  ? entry_long  : gate_short ? entry_short : na, "APEX_ENTRY")
+plot(gate_long  ? sl_long     : gate_short ? sl_short    : na, "APEX_SL")
+plot(gate_long  ? tp1_long    : gate_short ? tp1_short   : na, "APEX_TP1")
+plot(gate_long  ? tp2_long    : gate_short ? tp2_short   : na, "APEX_TP2")
+plot(gate_long  ? tp3_long    : gate_short ? tp3_short   : na, "APEX_TP3")
+plot(gate_long or gate_short ? setup_score : na,               "APEX_SCORE")
+plot(gate_long  ? rr_long     : gate_short ? rr_short    : na, "APEX_RR")
+plot(bull_trend ? 1 : bear_trend ? -1 : 0,                     "APEX_BIAS")</code>
+
+    <h3>4 · TradingView alert message template</h3>
+    <p>In TradingView, create an alert on the indicator. Set the message to:</p>
+    <code>{"sym":"{{ticker}}","dir":"{{plot("APEX_DIR")}}","entry":"{{plot("APEX_ENTRY")}}","sl":"{{plot("APEX_SL")}}","tp1":"{{plot("APEX_TP1")}}","tp2":"{{plot("APEX_TP2")}}","tp3":"{{plot("APEX_TP3")}}","score":"{{plot("APEX_SCORE")}}","rr":"{{plot("APEX_RR")}}","tf":"{{interval}}","bias":"{{plot("APEX_BIAS")}}","structure":""}</code>
+    <p>Set webhook URL to your deployed server's <strong>/webhook</strong> endpoint.</p>
+    <p>Add the same alert for every symbol in your watchlist.</p>
+
+    <h3>5 · Test with sample data</h3>
+    <p>Hit the inject endpoint to load demo signals:</p>
+    <code id="inject-url">curl -X POST https://your-app.railway.app/inject</code>
+  </div>
+</div>
+
+<!-- URL PROMPT MODAL -->
+<div class="modal-overlay" id="url-modal">
+  <div class="modal" style="max-width:400px">
+    <button class="modal-close" onclick="closeUrlModal()">✕</button>
+    <h2>Set Backend URL</h2>
+    <p style="margin-bottom:12px">Enter your deployed server address:</p>
+    <input id="url-input" style="width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:5px;padding:9px 12px;color:var(--text);font-family:var(--mono);font-size:12px;outline:none;margin-bottom:12px" placeholder="https://your-app.railway.app" value="">
+    <button onclick="saveUrl()" style="width:100%;background:var(--accent);border:none;border-radius:5px;padding:9px;color:#fff;font-family:var(--mono);font-size:12px;cursor:pointer;letter-spacing:0.05em">SAVE & CONNECT</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let SERVER = localStorage.getItem("apex_server") || "http://localhost:3000";
+let allSignals = [];
+let filterDir = "all", filterMkt = "all", sortBy = "score", searchQ = "";
+let refreshInterval;
+
+function fmt(val) {
+  if (!val || isNaN(val)) return "—";
+  const v = parseFloat(val);
+  if (v >= 10000)  return v.toLocaleString(undefined, {maximumFractionDigits: 0});
+  if (v >= 1000)   return v.toFixed(2);
+  if (v >= 100)    return v.toFixed(2);
+  if (v >= 10)     return v.toFixed(3);
+  return v.toFixed(5);
+}
+
+function scoreClass(s) { return s >= 80 ? "high" : s >= 65 ? "medium" : "low"; }
+
+function tvUrl(sym, market) {
+  const s = sym.toUpperCase();
+  let tvSym;
+  if (market === "crypto")   tvSym = `BINANCE:${s}`;
+  else if (market === "indices") tvSym = `TVC:${s}`;
+  else tvSym = `FX:${s}`;
+  return `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym)}`;
+}
+
+function updateServerDisplay() {
+  const label = SERVER.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  document.getElementById("server-display").textContent = label;
+  document.getElementById("modal-webhook-url").textContent = SERVER + "/webhook";
+  document.getElementById("inject-url").textContent = `curl -X POST ${SERVER}/inject`;
+}
+
+async function fetchSignals() {
+  const btn = document.getElementById("refresh-btn");
+  btn.classList.add("spinning");
+  try {
+    const r = await fetch(`${SERVER}/signals`, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error("Server error");
+    allSignals = await r.json();
+    renderAll();
+    document.getElementById("last-scan").textContent = "updated " + new Date().toLocaleTimeString();
+  } catch (e) {
+    showToast("Cannot reach server. Check URL or run locally.");
+    // Load demo data if server unreachable
+    if (allSignals.length === 0) loadDemo();
+  } finally {
+    btn.classList.remove("spinning");
+  }
+}
+
+function loadDemo() {
+  allSignals = [
+    { symbol:"EURUSD",  market:"forex",   dir:"buy",  score:88, tf:"H1",  entry:1.08542, sl:1.08320, tp1:1.08985, tp2:1.09208, tp3:1.09431, rr:2.0, bias:"bullish", structure:"BOS+FVG",    ts: Date.now()-60000 },
+    { symbol:"GBPUSD",  market:"forex",   dir:"sell", score:82, tf:"M15", entry:1.27140, sl:1.27380, tp1:1.26660, tp2:1.26420, tp3:1.26180, rr:2.0, bias:"bearish", structure:"CHoCH",      ts: Date.now()-120000 },
+    { symbol:"BTCUSDT", market:"crypto",  dir:"buy",  score:91, tf:"H4",  entry:67842,   sl:66200,   tp1:72082,   tp2:73724,   tp3:75366,   rr:2.6, bias:"bullish", structure:"BOS+OB",     ts: Date.now()-30000 },
+    { symbol:"XAUUSD",  market:"forex",   dir:"buy",  score:79, tf:"H1",  entry:2318.40, sl:2304.80, tp1:2345.20, tp2:2358.80, tp3:2372.40, rr:2.0, bias:"bullish", structure:"FVG",        ts: Date.now()-200000 },
+    { symbol:"ETHUSDT", market:"crypto",  dir:"sell", score:85, tf:"H1",  entry:3412,    sl:3488,    tp1:3260,    tp2:3184,    tp3:3108,    rr:2.0, bias:"bearish", structure:"CHoCH+FVG",  ts: Date.now()-90000 },
+    { symbol:"USDJPY",  market:"forex",   dir:"sell", score:80, tf:"H1",  entry:157.842, sl:158.320, tp1:156.886, tp2:156.408, tp3:155.930, rr:2.0, bias:"bearish", structure:"BOS+OB",     ts: Date.now()-150000 },
+    { symbol:"GBPJPY",  market:"forex",   dir:"buy",  score:84, tf:"H1",  entry:200.240, sl:199.440, tp1:201.840, tp2:202.640, tp3:203.440, rr:2.0, bias:"bullish", structure:"CHoCH+BOS",  ts: Date.now()-180000 },
+    { symbol:"NAS100",  market:"indices", dir:"sell", score:77, tf:"H4",  entry:17842,   sl:18120,   tp1:17286,   tp2:17008,   tp3:16730,   rr:2.0, bias:"bearish", structure:"BOS",        ts: Date.now()-240000 },
+  ];
+  renderAll();
+  document.getElementById("last-scan").textContent = "demo data";
+}
+
+function getFiltered() {
+  return allSignals.filter(s => {
+    if (filterDir !== "all" && s.dir !== filterDir) return false;
+    if (filterMkt !== "all" && s.market !== filterMkt) return false;
+    if (searchQ && !s.symbol.toLowerCase().includes(searchQ.toLowerCase())) return false;
+    return true;
+  }).sort((a, b) => {
+    if (sortBy === "score") return b.score - a.score;
+    if (sortBy === "time")  return b.ts - a.ts;
+    if (sortBy === "rr")    return b.rr - a.rr;
+    return 0;
+  });
+}
+
+function renderStats(data) {
+  const buys  = data.filter(s => s.dir === "buy").length;
+  const sells = data.filter(s => s.dir === "sell").length;
+  const avg   = data.length ? Math.round(data.reduce((a, s) => a + s.score, 0) / data.length) : 0;
+  const top   = data.length ? Math.max(...data.map(s => s.score)) : 0;
+  document.getElementById("s-total").textContent = data.length;
+  document.getElementById("s-buy").textContent   = buys;
+  document.getElementById("s-sell").textContent  = sells;
+  document.getElementById("s-avg").textContent   = avg || "—";
+  document.getElementById("s-top").textContent   = top || "—";
+}
+
+function renderAll() {
+  const data = getFiltered();
+  renderStats(data);
+  document.getElementById("count-label").textContent = `${data.length} setup${data.length !== 1 ? "s" : ""}`;
+  const grid = document.getElementById("grid");
+  if (!data.length) {
+    grid.innerHTML = `<div class="empty-state"><div class="icon">◈</div><p>No approved setups match this filter.<br>Waiting for APEX signals via webhook...</p></div>`;
+    return;
+  }
+  grid.innerHTML = data.map(s => {
+    const sc = scoreClass(s.score);
+    const key = `${s.symbol}_${s.dir}`;
+    const ago = s.ts ? Math.round((Date.now() - s.ts) / 60000) : 0;
+    const agoStr = ago < 1 ? "just now" : ago < 60 ? `${ago}m ago` : `${Math.round(ago/60)}h ago`;
+    return `<div class="card ${s.dir}" id="card-${key}">
+      <button class="dismiss-btn" onclick="dismiss(event,'${key}')">✕</button>
+      <div class="card-header">
+        <div class="symbol-block">
+          <div class="symbol">${s.symbol}</div>
+          <div class="meta">${s.market.toUpperCase()} · ${s.tf} · ${agoStr}</div>
+        </div>
+        <span class="dir-badge ${s.dir}">${s.dir === "buy" ? "▲ BUY" : "▼ SELL"}</span>
+      </div>
+      <div class="score-section">
+        <div class="score-top">
+          <span class="score-key">SCORE</span>
+          <span class="score-num ${sc}">${s.score} / 100</span>
+        </div>
+        <div class="score-track"><div class="score-fill ${sc}" style="width:${s.score}%"></div></div>
+      </div>
+      <div class="levels">
+        <div class="lv"><span class="lv-key">ENTRY</span><span class="lv-val entry">${fmt(s.entry)}</span></div>
+        <div class="lv"><span class="lv-key">STRUCT</span><span class="lv-val entry" style="font-size:9px">${s.structure || "—"}</span></div>
+        <div class="lv"><span class="lv-key">SL</span><span class="lv-val sl">${fmt(s.sl)}</span></div>
+        <div class="lv"><span class="lv-key">TP1</span><span class="lv-val tp">${fmt(s.tp1)}</span></div>
+        <div class="lv"><span class="lv-key">TP2</span><span class="lv-val tp">${fmt(s.tp2)}</span></div>
+        <div class="lv"><span class="lv-key">TP3</span><span class="lv-val tp">${fmt(s.tp3)}</span></div>
+      </div>
+      <div class="card-footer">
+        <span class="rr-pill">RR 1:${parseFloat(s.rr).toFixed(1)} · ${s.bias || "—"}</span>
+        <button class="open-chart" onclick="openChart('${s.symbol}','${s.market}')">
+          CHART
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        </button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function openChart(sym, market) {
+  window.open(tvUrl(sym, market), "_blank");
+}
+
+function dismiss(e, key) {
+  e.stopPropagation();
+  const el = document.getElementById("card-" + key);
+  if (el) { el.style.opacity = "0"; el.style.transform = "scale(0.95)"; el.style.transition = "all 0.2s"; setTimeout(() => { allSignals = allSignals.filter(s => `${s.symbol}_${s.dir}` !== key); renderAll(); }, 200); }
+  fetch(`${SERVER}/signals/${key}`, { method: "DELETE" }).catch(() => {});
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 3000);
+}
+
+function showSetup() { document.getElementById("modal").classList.add("open"); updateServerDisplay(); }
+function closeSetup() { document.getElementById("modal").classList.remove("open"); }
+document.getElementById("modal").addEventListener("click", e => { if (e.target === document.getElementById("modal")) closeSetup(); });
+
+function closeUrlModal() { document.getElementById("url-modal").classList.remove("open"); }
+document.getElementById("server-url-label").addEventListener("click", () => {
+  document.getElementById("url-input").value = SERVER;
+  document.getElementById("url-modal").classList.add("open");
+});
+function saveUrl() {
+  const val = document.getElementById("url-input").value.trim().replace(/\/$/, "");
+  if (val) { SERVER = val; localStorage.setItem("apex_server", SERVER); updateServerDisplay(); closeUrlModal(); fetchSignals(); showToast("Connected to " + SERVER); }
+}
+
+// Filter controls
+document.querySelectorAll("[data-f]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    filterDir = btn.dataset.f;
+    document.querySelectorAll("[data-f]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderAll();
+  });
+});
+document.querySelectorAll("[data-m]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    filterMkt = btn.dataset.m;
+    document.querySelectorAll("[data-m]").forEach(b => b.classList.remove("active-market", "active"));
+    btn.classList.add("active");
+    renderAll();
+  });
+});
+document.getElementById("search").addEventListener("input", e => { searchQ = e.target.value; renderAll(); });
+document.getElementById("sort").addEventListener("change", e => { sortBy = e.target.value; renderAll(); });
+
+// Auto-refresh every 30s
+updateServerDisplay();
+fetchSignals();
+refreshInterval = setInterval(fetchSignals, 30000);
+</script>
+</body>
+</html>
